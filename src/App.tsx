@@ -1649,6 +1649,7 @@ export default function App() {
                               <Trash2 className="w-3 h-3" />
                             </button>
                           )}
+
                         </div>
                       );
                     })}
@@ -1688,6 +1689,13 @@ export default function App() {
                           <Plus className="w-3.5 h-3.5" />
                           <span>New Exhibition</span>
                         </button>
+                        <button
+  type="button"
+  onClick={() => createShare(JSON.parse(JSON.stringify(activeTrip)))}
+  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#1B4D3E] text-[#1B4D3E] text-xs uppercase tracking-widest hover:bg-[#F4F4F0]"
+>
+  <span>Share</span>
+</button>
                       </>
                     )}
                   </div>
