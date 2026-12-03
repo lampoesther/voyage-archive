@@ -846,19 +846,19 @@ export default function App() {
     });
   }, [activeTrip]);
 
-  const EDITORS = ['lampo2010@gmail.com, wutyinw@gmail.com'];
+  const EDITORS = ['lampo2010@gmail.com', 'wutyinw@gmail.com'];
   const handleLogin = async () => {
     try {
       await signInWithPopup(auth, new GoogleAuthProvider());
-    } catch (err) {
+    } catch (err: any) {
       console.error('Login failed:', err);
+      alert(`Login failed: ${err.code}`);
     }
   };
 
   const handleLogout = () => signOut(auth);
 
   const canEdit = !!user?.email && EDITORS.includes(user.email.toLowerCase());
-  // ⬆️ 到這裡
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
