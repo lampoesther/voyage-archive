@@ -664,6 +664,7 @@ const DEFAULT_WORKSPACE_DATA = {
 export default function App() {
   // Authentication & Workspace Sync State
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [roomCode, setRoomCode] = useState("OUR-TRAVEL-HUB-2026");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [workspaceData, setWorkspaceData] = useState(DEFAULT_WORKSPACE_DATA);
@@ -863,6 +864,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      setAuthReady(true);
       if (!currentUser) {
         setIsLoading(false);
       }
@@ -1286,7 +1288,42 @@ export default function App() {
       </div>
     );
   }
-
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] text-[#737373] text-sm">
+        Loading...
+      </div>
+    );
+  }
+  
+  if (!canEdit) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-6 bg-[#FAFAFA]">
+        <div className="text-center">
+          <h1 className="text-2xl font-semibold text-[#1B4D3E] tracking-wide">
+            VOYAGE // ARCHIVE
+          </h1>
+          <p className="text-[11px] font-mono uppercase text-[#737373] mt-1">
+            Curated Travel Index
+          </p>
+        </div>
+  
+        <button
+          onClick={handleLogin}
+          className="px-5 py-2 rounded-md bg-[#1B4D3E] text-white text-sm"
+        >
+          Sign in with Google
+        </button>
+  
+        {user && !canEdit && (
+          <p className="text-xs text-[#737373]">
+            This account is not authorized.
+          </p>
+        )}
+      </div>
+    );
+  }
+  
   return (
     <div
       style={{ fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif" }}
