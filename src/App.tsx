@@ -5,7 +5,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
-  signInAnonymously,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
   onAuthStateChanged
 } from 'firebase/auth';
 import {
@@ -844,6 +846,30 @@ export default function App() {
     });
   }, [activeTrip]);
 
+  const EDITORS = ['lampo2010@gmail.com, wutyinw@gmail.com'];
+  const handleLogin = async () => {
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (err) {
+      console.error('Login failed:', err);
+    }
+  };
+
+  const handleLogout = () => signOut(auth);
+
+  const canEdit = !!user?.email && EDITORS.includes(user.email.toLowerCase());
+  // ⬆️ 到這裡
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      if (!currentUser) {
+        setIsLoading(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
   useEffect(() => {
     setSelectedDayFilter("all");
   }, [activeTrip?.id]);
@@ -932,23 +958,13 @@ export default function App() {
       return;
     }
 
-    const initAuth = async () => {
-      try {
-        await signInAnonymously(auth);
-      } catch (err) {
-        console.error("Auth initialization notice:", err);
-        setSyncStatus("offline");
-        setIsLoading(false);
-      }
-    };
-
-    initAuth();
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (!currentUser) {
         setIsLoading(false);
       }
     });
+    
 
     return () => unsubscribe();
   }, []);
@@ -1350,6 +1366,7 @@ export default function App() {
               <span className="hidden sm:inline">Export PDF</span>
             </button>
 
+         {canEdit && (
             <button
               onClick={() => setShowShareModal(true)}
               className="flex items-center gap-2 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 rounded-md text-xs font-medium text-[#1B4D3E] transition-colors"
@@ -1374,6 +1391,25 @@ export default function App() {
                 title={`Sync status: ${syncStatus}`}
               />
             </button>
+             )}
+            {user ? (
+  <button
+    onClick={handleLogout}
+    className="flex items-center gap-1.5 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 text-xs text-[#1B4D3E]"
+    title={user.email || "Signed in"}
+  >
+    <span className="hidden sm:inline">Sign Out</span>
+    <span className="sm:hidden">Out</span>
+  </button>
+) : (
+  <button
+    onClick={handleLogin}
+    className="flex items-center gap-1.5 bg-[#1B4D3E] hover:bg-[#163f33] text-white px-3 py-1.5 text-xs"
+  >
+    <span>Sign in with Google</span>
+  </button>
+)}
+
           </div>
         </div>
       </header>
