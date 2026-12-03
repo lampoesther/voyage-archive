@@ -726,6 +726,36 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3200);
   };
 
+  // --- HELPER: CREATE SHARE LINK ---
+  const createShare = async (trip) => {
+    try {
+      const code = crypto.randomUUID();
+      await setDoc(doc(db, "shares", code), {
+        trip,
+        createdAt: Date.now(),
+      });
+      const link = `${window.location.origin}/?share=${code}`;
+      await navigator.clipboard.writeText(link);
+      triggerToast("Share link copied!");
+    } catch (err) {
+      console.error("Share failed:", err);
+      triggerToast("Could not create share link");
+    }
+  };
+
+  // --- HELPER: OPEN SHARE FROM CODE OR LINK ---
+  const openShareCode = () => {
+    const raw = shareInput.trim();
+    if (!raw) return;
+    let code = raw;
+    try {
+      code = new URL(raw).searchParams.get("share") || raw;
+    } catch {
+      // not a URL, treat it as a plain code
+    }
+    window.location.href = `${window.location.origin}/?share=${encodeURIComponent(code)}`;
+  };
+
   // --- HELPER: COMPUTE TASK DEADLINE URGENCY ---
   const getTaskUrgencyMeta = (task) => {
     if (!task.dueDate) {
@@ -872,6 +902,27 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  const shareCode = new URLSearchParams(window.location.search).get("share");
+  const [sharedTrip, setSharedTrip] = useState<any>(null);
+  const [shareStatus, setShareStatus] = useState<"idle" | "loading" | "missing">("idle");
+  const [shareInput, setShareInput] = useState("");
+
+  useEffect(() => {
+    if (!shareCode) return;
+    setShareStatus("loading");
+    getDoc(doc(db, "shares", shareCode))
+      .then((snap) => {
+        if (snap.exists()) {
+          setSharedTrip(snap.data().trip);
+          setShareStatus("idle");
+        } else {
+          setShareStatus("missing");
+        }
+      })
+      .catch(() => setShareStatus("missing"));
+  }, [shareCode]);
+
+
   useEffect(() => {
     setSelectedDayFilter("all");
   }, [activeTrip?.id]);
@@ -966,7 +1017,7 @@ export default function App() {
         setIsLoading(false);
       }
     });
-    
+
 
     return () => unsubscribe();
   }, []);
@@ -987,7 +1038,7 @@ export default function App() {
       cleanRoomId
     );
 
-    let unsubscribeSnapshot = () => {};
+    let unsubscribeSnapshot = () => { };
 
     const setupAndSubscribe = async () => {
       try {
@@ -1211,7 +1262,7 @@ export default function App() {
   const handleCopyInviteLink = () => {
     const shareText = `Join our shared Trip Studio! Room Code: ${roomCode}`;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareText).catch(() => {});
+      navigator.clipboard.writeText(shareText).catch(() => { });
     }
     setCopiedLink(true);
     triggerToast("Partner invite code copied!");
@@ -1272,6 +1323,42 @@ export default function App() {
     setDetailSubView(null);
   };
 
+  // --- SHARED READ-ONLY VIEW (no login required) ---
+  if (shareCode) {
+    if (shareStatus === "missing") {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-6 text-center">
+          This link is no longer available.
+          <a href="/" className="text-xs uppercase tracking-widest underline opacity-60">
+  ← Back to login
+</a>
+
+        </div>
+      );
+    }
+    if (!sharedTrip) {
+      return (
+        <div className="min-h-screen flex items-center justify-center">
+          Loading...
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen p-6 max-w-3xl mx-auto">
+        <a href="/" className="text-xs uppercase tracking-widest underline opacity-60">
+  ← Back to login
+</a>
+
+        <p className="text-xs uppercase tracking-widest opacity-60">
+          Shared trip · view only
+        </p>
+        <h1 className="text-3xl font-bold mt-2">{sharedTrip.title}</h1>
+        <p className="mt-1 opacity-80">{sharedTrip.subtitle}</p>
+        <p className="mt-1 opacity-60">{sharedTrip.dates}</p>
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
       <div
@@ -1288,6 +1375,8 @@ export default function App() {
       </div>
     );
   }
+
+
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] text-[#737373] text-sm">
@@ -1295,7 +1384,7 @@ export default function App() {
       </div>
     );
   }
-  
+
   if (!canEdit) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6 bg-[#FAFAFA]">
@@ -1307,23 +1396,50 @@ export default function App() {
             Curated Travel Index
           </p>
         </div>
-  
+
         <button
           onClick={handleLogin}
           className="px-5 py-2 rounded-md bg-[#1B4D3E] text-white text-sm"
         >
           Sign in with Google
         </button>
-  
         {user && !canEdit && (
           <p className="text-xs text-[#737373]">
             This account is not authorized.
           </p>
         )}
+        <div className="w-full max-w-xs mt-6">
+          <div className="text-center text-xs uppercase tracking-widest text-[#6B7280] mb-3">
+            or view a shared trip
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              openShareCode();
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={shareInput}
+              onChange={(e) => setShareInput(e.target.value)}
+              placeholder="Paste share code or link"
+              className="flex-1 border border-[#1B4D3E] bg-white px-3 py-2 text-sm outline-none"
+            />
+            <button
+              type="submit"
+              className="border border-[#1B4D3E] bg-[#1B4D3E] text-white px-4 py-2 text-xs uppercase tracking-widest"
+            >
+              View
+            </button>
+          </form>
+        </div>
+
+
+
       </div>
     );
   }
-  
+
   return (
     <div
       style={{ fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif" }}
@@ -1379,11 +1495,10 @@ export default function App() {
                     setActiveTab(tab.id);
                     setDetailSubView(null);
                   }}
-                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs uppercase tracking-wider font-medium transition-all ${
-                    isActive
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs uppercase tracking-wider font-medium transition-all ${isActive
                       ? "bg-[#1B4D3E] text-white shadow-2xs"
                       : "text-[#525252] hover:text-[#1B4D3E] hover:bg-white"
-                  }`}
+                    }`}
                 >
                   <Icon className="w-3.5 h-3.5 stroke-[1.75]" />
                   <span>{tab.label}</span>
@@ -1403,49 +1518,48 @@ export default function App() {
               <span className="hidden sm:inline">Export PDF</span>
             </button>
 
-         {canEdit && (
-            <button
-              onClick={() => setShowShareModal(true)}
-              className="flex items-center gap-2 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 rounded-md text-xs font-medium text-[#1B4D3E] transition-colors"
-            >
-              <div className="flex -space-x-1">
-                <span className="w-4 h-4 rounded-none bg-[#1B4D3E] text-white flex items-center justify-center text-[9px] font-bold">
-                  H
-                </span>
-                <span className="w-4 h-4 rounded-none bg-[#737373] text-white flex items-center justify-center text-[9px] font-bold">
-                  W
-                </span>
-              </div>
-              <span className="hidden sm:inline">Co-Curators</span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  syncStatus === "synced"
-                    ? "bg-[#1B4D3E]"
-                    : syncStatus === "saving"
-                    ? "bg-[#D94E34] animate-ping"
-                    : "bg-neutral-400"
-                }`}
-                title={`Sync status: ${syncStatus}`}
-              />
-            </button>
-             )}
+            {canEdit && (
+              <button
+                onClick={() => setShowShareModal(true)}
+                className="flex items-center gap-2 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 rounded-md text-xs font-medium text-[#1B4D3E] transition-colors"
+              >
+                <div className="flex -space-x-1">
+                  <span className="w-4 h-4 rounded-none bg-[#1B4D3E] text-white flex items-center justify-center text-[9px] font-bold">
+                    H
+                  </span>
+                  <span className="w-4 h-4 rounded-none bg-[#737373] text-white flex items-center justify-center text-[9px] font-bold">
+                    W
+                  </span>
+                </div>
+                <span className="hidden sm:inline">Co-Curators</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${syncStatus === "synced"
+                      ? "bg-[#1B4D3E]"
+                      : syncStatus === "saving"
+                        ? "bg-[#D94E34] animate-ping"
+                        : "bg-neutral-400"
+                    }`}
+                  title={`Sync status: ${syncStatus}`}
+                />
+              </button>
+            )}
             {user ? (
-  <button
-    onClick={handleLogout}
-    className="flex items-center gap-1.5 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 text-xs text-[#1B4D3E]"
-    title={user.email || "Signed in"}
-  >
-    <span className="hidden sm:inline">Sign Out</span>
-    <span className="sm:hidden">Out</span>
-  </button>
-) : (
-  <button
-    onClick={handleLogin}
-    className="flex items-center gap-1.5 bg-[#1B4D3E] hover:bg-[#163f33] text-white px-3 py-1.5 text-xs"
-  >
-    <span>Sign in with Google</span>
-  </button>
-)}
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] px-3 py-1.5 text-xs text-[#1B4D3E]"
+                title={user.email || "Signed in"}
+              >
+                <span className="hidden sm:inline">Sign Out</span>
+                <span className="sm:hidden">Out</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleLogin}
+                className="flex items-center gap-1.5 bg-[#1B4D3E] hover:bg-[#163f33] text-white px-3 py-1.5 text-xs"
+              >
+                <span>Sign in with Google</span>
+              </button>
+            )}
 
           </div>
         </div>
@@ -1480,11 +1594,10 @@ export default function App() {
                       return (
                         <div
                           key={t.id}
-                          className={`inline-flex items-center rounded-md border transition-all ${
-                            isSelected
+                          className={`inline-flex items-center rounded-md border transition-all ${isSelected
                               ? "bg-[#1B4D3E] text-white border-[#1B4D3E]"
                               : "bg-white text-[#525252] border-[#E5E5E5] hover:border-[#1B4D3E]"
-                          }`}
+                            }`}
                         >
                           <button
                             onClick={() =>
@@ -1501,21 +1614,20 @@ export default function App() {
                             )}
                           </button>
                           {canEdit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingTrip(t);
-                            }}
-                            className={`px-2 py-2 border-l transition-colors ${
-                              isSelected
-                                ? "border-white/20 text-emerald-100 hover:text-white"
-                                : "border-[#E5E5E5] text-neutral-400 hover:text-[#1B4D3E]"
-                            }`}
-                            title="Edit trip details & cover photo"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingTrip(t);
+                              }}
+                              className={`px-2 py-2 border-l transition-colors ${isSelected
+                                  ? "border-white/20 text-emerald-100 hover:text-white"
+                                  : "border-[#E5E5E5] text-neutral-400 hover:text-[#1B4D3E]"
+                                }`}
+                              title="Edit trip details & cover photo"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
                           )}
                           {workspaceData.trips.length > 1 && (
                             <button
@@ -1528,11 +1640,10 @@ export default function App() {
                                   label: t.title
                                 });
                               }}
-                              className={`px-2 py-2 border-l transition-colors ${
-                                isSelected
+                              className={`px-2 py-2 border-l transition-colors ${isSelected
                                   ? "border-white/20 text-emerald-100 hover:text-[#D94E34]"
                                   : "border-[#E5E5E5] text-neutral-400 hover:text-[#D94E34]"
-                              }`}
+                                }`}
                               title="Delete trip project"
                             >
                               <Trash2 className="w-3 h-3" />
@@ -1544,41 +1655,41 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                  {canEdit && (
-                    <>
-                    <button
-                      type="button"
-                      onClick={() => setEditingTrip(activeTrip)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] text-[#1B4D3E] text-xs uppercase tracking-wider font-medium transition-colors"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit Trip</span>
-                    </button>
-                    {workspaceData.trips.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmDeleteTarget({
-                            type: "trip",
-                            id: activeTrip.id,
-                            label: activeTrip.title
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-[#FFF8F6] border border-[#E5E5E5] hover:border-[#D94E34] text-[#D94E34] text-xs uppercase tracking-wider font-medium transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Delete Trip</span>
-                      </button>
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTrip(activeTrip)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-[#F4F4F5] border border-[#E5E5E5] text-[#1B4D3E] text-xs uppercase tracking-wider font-medium transition-colors"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Trip</span>
+                        </button>
+                        {workspaceData.trips.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteTarget({
+                                type: "trip",
+                                id: activeTrip.id,
+                                label: activeTrip.title
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white hover:bg-[#FFF8F6] border border-[#E5E5E5] hover:border-[#D94E34] text-[#D94E34] text-xs uppercase tracking-wider font-medium transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Trip</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => setShowNewTripModal(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1B4D3E] hover:bg-[#D94E34] text-white text-xs uppercase tracking-wider font-medium transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>New Exhibition</span>
+                        </button>
+                      </>
                     )}
-                    <button
-                      onClick={() => setShowNewTripModal(true)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1B4D3E] hover:bg-[#D94E34] text-white text-xs uppercase tracking-wider font-medium transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>New Exhibition</span>
-                    </button>
-                    </>
-                  )}
                   </div>
                 </div>
 
@@ -1805,13 +1916,12 @@ export default function App() {
                         return (
                           <div
                             key={task.id}
-                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-3.5 px-2 transition-colors ${
-                              task.completed
+                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-3.5 px-2 transition-colors ${task.completed
                                 ? "bg-[#FAFAFA] text-[#737373]"
                                 : urgency.tier === 0
-                                ? "bg-[#FFF8F6] text-[#1B4D3E]"
-                                : "bg-white hover:bg-[#FAFAFA] text-[#1B4D3E]"
-                            }`}
+                                  ? "bg-[#FFF8F6] text-[#1B4D3E]"
+                                  : "bg-white hover:bg-[#FAFAFA] text-[#1B4D3E]"
+                              }`}
                           >
                             <button
                               onClick={() => toggleTask(task.id)}
@@ -1824,9 +1934,8 @@ export default function App() {
                               )}
                               <div className="min-w-0">
                                 <span
-                                  className={`text-sm font-medium block truncate ${
-                                    task.completed ? "line-through" : ""
-                                  }`}
+                                  className={`text-sm font-medium block truncate ${task.completed ? "line-through" : ""
+                                    }`}
                                 >
                                   {task.label}
                                 </span>
@@ -1841,13 +1950,12 @@ export default function App() {
 
                             <div className="flex flex-wrap items-center justify-end gap-2">
                               <span
-                                className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border ${
-                                  task.completed
+                                className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border ${task.completed
                                     ? "bg-[#F4F4F5] text-[#737373] border-[#E5E5E5]"
                                     : urgency.tier === 0
-                                    ? "bg-[#D94E34]/10 text-[#D94E34] border-[#D94E34]/30 font-semibold"
-                                    : "bg-[#F4F4F5] text-[#404040] border-[#E5E5E5]"
-                                }`}
+                                      ? "bg-[#D94E34]/10 text-[#D94E34] border-[#D94E34]/30 font-semibold"
+                                      : "bg-[#F4F4F5] text-[#404040] border-[#E5E5E5]"
+                                  }`}
                               >
                                 {urgency.badgeLabel}
                               </span>
@@ -1891,23 +1999,22 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setShowTaskDeadlineInput((prev) => !prev)}
-                          className={`px-3.5 py-2 rounded-md border text-xs uppercase tracking-wider font-medium flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
-                            newTaskDueDate || showTaskDeadlineInput
+                          className={`px-3.5 py-2 rounded-md border text-xs uppercase tracking-wider font-medium flex items-center justify-center gap-1.5 transition-colors shrink-0 ${newTaskDueDate || showTaskDeadlineInput
                               ? "bg-[#1B4D3E] border-[#1B4D3E] text-white"
                               : "bg-white border-[#E5E5E5] text-[#525252] hover:border-[#1B4D3E]"
-                          }`}
+                            }`}
                         >
                           <Clock className="w-3.5 h-3.5" />
                           <span>{newTaskDueDate ? newTaskDueDate : "Deadline"}</span>
                         </button>
                         {canEdit && (
-                        <button
-                          type="submit"
-                          className="px-4 py-2 bg-[#1B4D3E] hover:bg-[#D94E34] text-white rounded-md text-xs uppercase tracking-wider font-medium flex items-center justify-center gap-1.5 transition-colors shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Add</span>
-                        </button>
+                          <button
+                            type="submit"
+                            className="px-4 py-2 bg-[#1B4D3E] hover:bg-[#D94E34] text-white rounded-md text-xs uppercase tracking-wider font-medium flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
                         )}
                       </div>
 
@@ -2054,22 +2161,20 @@ export default function App() {
                   <div className="bg-[#F4F4F5] p-1 rounded-md border border-[#E5E5E5] flex items-center">
                     <button
                       onClick={() => setItineraryLayout("timeline")}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs uppercase tracking-wider font-medium transition-all ${
-                        itineraryLayout === "timeline"
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs uppercase tracking-wider font-medium transition-all ${itineraryLayout === "timeline"
                           ? "bg-[#1B4D3E] text-white"
                           : "text-[#525252] hover:text-[#1B4D3E]"
-                      }`}
+                        }`}
                     >
                       <ListIcon className="w-3.5 h-3.5" />
                       <span>Timed Blocks</span>
                     </button>
                     <button
                       onClick={() => setItineraryLayout("map")}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs uppercase tracking-wider font-medium transition-all ${
-                        itineraryLayout === "map"
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs uppercase tracking-wider font-medium transition-all ${itineraryLayout === "map"
                           ? "bg-[#1B4D3E] text-white"
                           : "text-[#525252] hover:text-[#1B4D3E]"
-                      }`}
+                        }`}
                     >
                       <MapIcon className="w-3.5 h-3.5" />
                       <span>Route Map</span>
@@ -2090,11 +2195,10 @@ export default function App() {
               <div className="flex items-center gap-2 overflow-x-auto pt-3 border-t border-[#E5E5E5]">
                 <button
                   onClick={() => setSelectedDayFilter("all")}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all border ${
-                    selectedDayFilter === "all"
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all border ${selectedDayFilter === "all"
                       ? "bg-[#1B4D3E] text-white border-[#1B4D3E]"
                       : "bg-white text-[#525252] border-[#E5E5E5] hover:border-[#1B4D3E]"
-                  }`}
+                    }`}
                 >
                   All Days ({normalizedItinerary.length})
                 </button>
@@ -2107,17 +2211,15 @@ export default function App() {
                     <button
                       key={day.id}
                       onClick={() => setSelectedDayFilter(day.id)}
-                      className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all flex items-center gap-2 border ${
-                        isSelected
+                      className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all flex items-center gap-2 border ${isSelected
                           ? "bg-[#1B4D3E] text-white border-[#1B4D3E]"
                           : "bg-white text-[#525252] border-[#E5E5E5] hover:border-[#1B4D3E]"
-                      }`}
+                        }`}
                     >
                       <span>{day.dayLabel}</span>
                       <span
-                        className={`font-mono text-[10px] ${
-                          isSelected ? "text-emerald-200" : "text-[#737373]"
-                        }`}
+                        className={`font-mono text-[10px] ${isSelected ? "text-emerald-200" : "text-[#737373]"
+                          }`}
                       >
                         {day.city.toUpperCase()} • {museumCount}M
                       </span>
@@ -2168,43 +2270,43 @@ export default function App() {
 
                           <div className="flex items-center gap-2 self-start md:self-center">
                             {canEdit && (
-                            <button
-                              onClick={() => setAddBlockTargetDayId(day.id)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#1B4D3E] hover:bg-[#D94E34] text-white text-xs uppercase tracking-wider font-medium transition-colors"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Add Slot</span>
-                            </button>
+                              <button
+                                onClick={() => setAddBlockTargetDayId(day.id)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#1B4D3E] hover:bg-[#D94E34] text-white text-xs uppercase tracking-wider font-medium transition-colors"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Add Slot</span>
+                              </button>
                             )}
                             {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => setEditingItineraryDay(day)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-[#1B4D3E] bg-white text-xs uppercase tracking-wider font-medium transition-colors"
-                              title="Edit day details & cover photo"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Edit</span>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingItineraryDay(day)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-[#1B4D3E] bg-white text-xs uppercase tracking-wider font-medium transition-colors"
+                                title="Edit day details & cover photo"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </button>
                             )}
                             {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmDeleteTarget({
-                                  type: "itinerary-day",
-                                  id: day.id,
-                                  label: `${day.dayLabel}: ${day.title}`
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-[#E5E5E5] hover:border-[#D94E34] text-[#D94E34] bg-white text-xs uppercase tracking-wider font-medium transition-colors"
-                              title="Delete entire day"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">Delete</span>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDeleteTarget({
+                                    type: "itinerary-day",
+                                    id: day.id,
+                                    label: `${day.dayLabel}: ${day.title}`
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-[#E5E5E5] hover:border-[#D94E34] text-[#D94E34] bg-white text-xs uppercase tracking-wider font-medium transition-colors"
+                                title="Delete entire day"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Delete</span>
+                              </button>
                             )}
-                          
+
                           </div>
                         </div>
 
@@ -2262,10 +2364,9 @@ export default function App() {
 
                                           {block.ticketStatus && (
                                             <span
-                                              className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-xs ${
-                                                ticketStyles[block.ticketStatus] ||
+                                              className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-xs ${ticketStyles[block.ticketStatus] ||
                                                 "bg-[#F4F4F5] text-[#525252]"
-                                              }`}
+                                                }`}
                                             >
                                               {block.ticketStatus}
                                             </span>
@@ -2298,39 +2399,39 @@ export default function App() {
                                           )}
 
                                           <div className="flex items-center gap-1">
-                                          {canEdit && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setEditingTimeBlock({
-                                                  dayId: day.id,
-                                                  block
-                                                })
-                                              }
-                                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase text-[#1B4D3E] hover:bg-[#1B4D3E] hover:text-white bg-[#FAFAFA] rounded border border-[#E5E5E5] transition-colors"
-                                              title="Edit time slot & photo"
-                                            >
-                                              <Edit3 className="w-3 h-3" />
-                                              <span>Edit</span>
-                                            </button>
+                                            {canEdit && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setEditingTimeBlock({
+                                                    dayId: day.id,
+                                                    block
+                                                  })
+                                                }
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase text-[#1B4D3E] hover:bg-[#1B4D3E] hover:text-white bg-[#FAFAFA] rounded border border-[#E5E5E5] transition-colors"
+                                                title="Edit time slot & photo"
+                                              >
+                                                <Edit3 className="w-3 h-3" />
+                                                <span>Edit</span>
+                                              </button>
                                             )}
                                             {canEdit && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setConfirmDeleteTarget({
-                                                  type: "itinerary-block",
-                                                  id: block.id,
-                                                  dayId: day.id,
-                                                  label: block.title
-                                                })
-                                              }
-                                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase text-[#D94E34] hover:bg-[#D94E34] hover:text-white bg-[#FAFAFA] rounded border border-[#E5E5E5] transition-colors"
-                                              title="Delete time block"
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                              <span>Delete</span>
-                                            </button>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setConfirmDeleteTarget({
+                                                    type: "itinerary-block",
+                                                    id: block.id,
+                                                    dayId: day.id,
+                                                    label: block.title
+                                                  })
+                                                }
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono uppercase text-[#D94E34] hover:bg-[#D94E34] hover:text-white bg-[#FAFAFA] rounded border border-[#E5E5E5] transition-colors"
+                                                title="Delete time block"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                                <span>Delete</span>
+                                              </button>
                                             )}
                                           </div>
                                         </div>
@@ -2455,16 +2556,14 @@ export default function App() {
                             key={stop.id}
                             onClick={() => setSelectedMapStopId(stop.id)}
                             style={{ left: `${x}%`, top: `${y}%` }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 group transition-transform ${
-                              isSelected ? "scale-110 z-20" : "hover:scale-105 z-10"
-                            }`}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 group transition-transform ${isSelected ? "scale-110 z-20" : "hover:scale-105 z-10"
+                              }`}
                           >
                             <div
-                              className={`flex items-center gap-1.5 px-2.5 py-1 font-mono text-[11px] font-semibold border transition-colors ${
-                                isSelected
+                              className={`flex items-center gap-1.5 px-2.5 py-1 font-mono text-[11px] font-semibold border transition-colors ${isSelected
                                   ? "bg-[#D94E34] text-white border-[#D94E34]"
                                   : "bg-white text-[#1B4D3E] border-[#1B4D3E]"
-                              }`}
+                                }`}
                             >
                               <span>0{index + 1}</span>
                               <span className="max-w-[95px] truncate">{stop.title}</span>
@@ -2662,11 +2761,10 @@ export default function App() {
                                 <Circle className="w-4 h-4 text-neutral-300 group-hover:text-[#1B4D3E] shrink-0" />
                               )}
                               <span
-                                className={`text-sm ${
-                                  item.packed
+                                className={`text-sm ${item.packed
                                     ? "line-through text-neutral-400"
                                     : "text-[#1B4D3E]"
-                                }`}
+                                  }`}
                               >
                                 {item.item}
                               </span>
@@ -2729,11 +2827,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAtlasLayout("poster")}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${
-                      atlasLayout === "poster"
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${atlasLayout === "poster"
                         ? "bg-[#1B4D3E] text-white"
                         : "text-[#525252] hover:text-[#1B4D3E]"
-                    }`}
+                      }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
                     <span>Postcard View</span>
@@ -2741,11 +2838,10 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAtlasLayout("map")}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${
-                      atlasLayout === "map"
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${atlasLayout === "map"
                         ? "bg-[#1B4D3E] text-white"
                         : "text-[#525252] hover:text-[#1B4D3E]"
-                    }`}
+                      }`}
                   >
                     <MapIcon className="w-3.5 h-3.5" />
                     <span>Map View</span>
@@ -2792,11 +2888,10 @@ export default function App() {
                     <button
                       key={f.id}
                       onClick={() => setWorldMapFilter(f.id)}
-                      className={`px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${
-                        worldMapFilter === f.id
+                      className={`px-3 py-1 rounded text-xs uppercase tracking-wider font-medium transition-all ${worldMapFilter === f.id
                           ? "bg-[#1B4D3E] text-white"
                           : "text-[#525252]"
-                      }`}
+                        }`}
                     >
                       {f.label}
                     </button>
@@ -2881,20 +2976,20 @@ export default function App() {
                                   }}
                                 />
                                 <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                                {canEdit && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditingPostcard(loc);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/95 hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase font-semibold shadow-xs transition-colors"
-                                    title="Edit postcard & photo"
-                                  >
-                                    <Edit3 className="w-3 h-3" />
-                                    <span>Edit</span>
-                                  </button>
-                                )}
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingPostcard(loc);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/95 hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase font-semibold shadow-xs transition-colors"
+                                      title="Edit postcard & photo"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>Edit</span>
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -2923,11 +3018,10 @@ export default function App() {
                                 </div>
 
                                 <span
-                                  className={`absolute bottom-3 left-3 text-[10px] uppercase tracking-widest font-semibold px-2.5 py-1 ${
-                                    loc.status === "visited"
+                                  className={`absolute bottom-3 left-3 text-[10px] uppercase tracking-widest font-semibold px-2.5 py-1 ${loc.status === "visited"
                                       ? "bg-[#1B4D3E] text-white"
                                       : "bg-[#D94E34] text-white"
-                                  }`}
+                                    }`}
                                 >
                                   {loc.status === "visited" ? "Visited" : "Planned"}
                                 </span>
@@ -2988,17 +3082,17 @@ export default function App() {
                                 </h3>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingPostcard(loc)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase tracking-wider transition-colors"
-                                  title="Edit postcard details & cover photo"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                  <span>Edit</span>
-                                </button>
-                              )}
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingPostcard(loc)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase tracking-wider transition-colors"
+                                    title="Edit postcard details & cover photo"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -3069,13 +3163,11 @@ export default function App() {
                                     return (
                                       <div
                                         key={`${loc.id}-img-${pIdx}`}
-                                        className={`relative group/pin bg-white p-1 pb-3 border shadow-sm transition-transform hover:scale-105 hover:z-10 ${
-                                          tiltClasses[pIdx % tiltClasses.length]
-                                        } ${
-                                          isCover
+                                        className={`relative group/pin bg-white p-1 pb-3 border shadow-sm transition-transform hover:scale-105 hover:z-10 ${tiltClasses[pIdx % tiltClasses.length]
+                                          } ${isCover
                                             ? "border-[#1B4D3E] ring-1 ring-[#1B4D3E]"
                                             : "border-[#E5E5E5]"
-                                        }`}
+                                          }`}
                                       >
                                         <img
                                           src={imgUrl}
@@ -3199,18 +3291,16 @@ export default function App() {
                                 left: `${loc.coords?.x || 50}%`,
                                 top: `${loc.coords?.y || 40}%`
                               }}
-                              className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform ${
-                                isSelected ? "scale-125 z-20" : "hover:scale-110 z-10"
-                              }`}
+                              className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform ${isSelected ? "scale-125 z-20" : "hover:scale-110 z-10"
+                                }`}
                             >
                               <div
-                                className={`px-2 py-0.5 font-mono text-[10px] font-semibold border whitespace-nowrap ${
-                                  isSelected
+                                className={`px-2 py-0.5 font-mono text-[10px] font-semibold border whitespace-nowrap ${isSelected
                                     ? "bg-white text-[#1B4D3E] border-white shadow-md"
                                     : loc.status === "visited"
-                                    ? "bg-[#1B4D3E] text-white border-emerald-300/70"
-                                    : "bg-[#D94E34] text-white border-white/80"
-                                }`}
+                                      ? "bg-[#1B4D3E] text-white border-emerald-300/70"
+                                      : "bg-[#D94E34] text-white border-white/80"
+                                  }`}
                               >
                                 {loc.country}
                               </div>
@@ -3259,11 +3349,10 @@ export default function App() {
                           )}
                           <div className="flex items-center justify-between">
                             <span
-                              className={`text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 ${
-                                activeLoc.status === "visited"
+                              className={`text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 ${activeLoc.status === "visited"
                                   ? "bg-[#1B4D3E] text-white"
                                   : "bg-[#D94E34] text-white"
-                              }`}
+                                }`}
                             >
                               {activeLoc.status === "visited" ? "Visited" : "Planned"}
                             </span>
@@ -3283,16 +3372,16 @@ export default function App() {
                         </div>
 
                         <div className="pt-4 mt-4 border-t border-[#F4F4F5] flex items-center justify-between gap-2">
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingPostcard(activeLoc)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs font-semibold text-[#1B4D3E] transition-colors"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit Postcard & Photo</span>
-                          </button>
-                        )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingPostcard(activeLoc)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs font-semibold text-[#1B4D3E] transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit Postcard & Photo</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -3381,11 +3470,10 @@ export default function App() {
                     <button
                       key={country}
                       onClick={() => setWishlistCountryFilter(country)}
-                      className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-all border ${
-                        active
+                      className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-all border ${active
                           ? "bg-[#1B4D3E] text-white border-[#1B4D3E]"
                           : "bg-white text-[#525252] border-[#E5E5E5] hover:border-[#1B4D3E]"
-                      }`}
+                        }`}
                     >
                       {country}
                     </button>
@@ -3411,11 +3499,10 @@ export default function App() {
                     <button
                       key={cat}
                       onClick={() => setWishlistCategoryFilter(cat)}
-                      className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-all border ${
-                        active
+                      className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-all border ${active
                           ? "bg-[#D94E34] text-white border-[#D94E34]"
                           : "bg-white text-[#525252] border-[#E5E5E5] hover:border-[#1B4D3E]"
-                      }`}
+                        }`}
                     >
                       {cat}
                     </button>
@@ -3481,15 +3568,15 @@ export default function App() {
                             {wish.addedBy}
                           </span>
                           {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingWish(wish)}
-                            className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/95 hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase font-semibold shadow-xs transition-colors"
-                            title="Edit photo & wish details"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            <span>Edit Photo</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingWish(wish)}
+                              className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/95 hover:bg-[#1B4D3E] text-[#1B4D3E] hover:text-white border border-[#E5E5E5] text-[10px] font-mono uppercase font-semibold shadow-xs transition-colors"
+                              title="Edit photo & wish details"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit Photo</span>
+                            </button>
                           )}
                         </div>
 
@@ -3533,15 +3620,15 @@ export default function App() {
                             <span>Add to Trip</span>
                           </button>
                           {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingWish(wish)}
-                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs font-medium text-[#1B4D3E] transition-colors"
-                            title="Edit wish item & photo"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingWish(wish)}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs font-medium text-[#1B4D3E] transition-colors"
+                              title="Edit wish item & photo"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
                           )}
 
                           <button
@@ -3588,14 +3675,12 @@ export default function App() {
                 setActiveTab(tab.id);
                 setDetailSubView(null);
               }}
-              className={`flex flex-col items-center justify-center py-1.5 px-3 text-[10px] uppercase tracking-wider font-medium transition-colors ${
-                isActive ? "text-[#1B4D3E] font-semibold" : "text-[#737373]"
-              }`}
+              className={`flex flex-col items-center justify-center py-1.5 px-3 text-[10px] uppercase tracking-wider font-medium transition-colors ${isActive ? "text-[#1B4D3E] font-semibold" : "text-[#737373]"
+                }`}
             >
               <Icon
-                className={`w-4 h-4 mb-0.5 ${
-                  isActive ? "text-[#D94E34] stroke-[2]" : "stroke-[1.5]"
-                }`}
+                className={`w-4 h-4 mb-0.5 ${isActive ? "text-[#D94E34] stroke-[2]" : "stroke-[1.5]"
+                  }`}
               />
               <span>{tab.label}</span>
             </button>
@@ -3865,11 +3950,11 @@ export default function App() {
               itinerary: normalizedItinerary.map((d) =>
                 d.id === editingTimeBlock.dayId
                   ? {
-                      ...d,
-                      blocks: d.blocks.map((b) =>
-                        b.id === updatedBlock.id ? updatedBlock : b
-                      )
-                    }
+                    ...d,
+                    blocks: d.blocks.map((b) =>
+                      b.id === updatedBlock.id ? updatedBlock : b
+                    )
+                  }
                   : d
               )
             }));
@@ -4032,14 +4117,14 @@ function BookingDetailSubView({
               </div>
             </div>
             {canEdit && (
-            <button
-              type="button"
-              onClick={() => setEditingFlights((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs uppercase tracking-wider font-medium text-[#1B4D3E]"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>{editingFlights ? "Cancel Edit" : "Edit Flights"}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditingFlights((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs uppercase tracking-wider font-medium text-[#1B4D3E]"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{editingFlights ? "Cancel Edit" : "Edit Flights"}</span>
+              </button>
             )}
           </div>
 
@@ -4500,14 +4585,14 @@ function BookingDetailSubView({
               </div>
             </div>
             {canEdit && (
-            <button
-              type="button"
-              onClick={() => setEditingInsurance((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs uppercase tracking-wider font-medium text-[#1B4D3E]"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>{editingInsurance ? "Cancel Edit" : "Edit Policy"}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setEditingInsurance((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#E5E5E5] hover:border-[#1B4D3E] text-xs uppercase tracking-wider font-medium text-[#1B4D3E]"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{editingInsurance ? "Cancel Edit" : "Edit Policy"}</span>
+              </button>
             )}
           </div>
 
@@ -4773,13 +4858,12 @@ function ExportPdfModal({ trips, defaultSelectedId, onClose, triggerToast }) {
         ? `<h2 style="font-size:14px;text-transform:uppercase;color:#1B4D3E;margin-top:20px;">Milestones</h2>
            <ul style="font-size:12px;padding-left:18px;">
              ${(trip.tasks || [])
-               .map(
-                 (t) =>
-                   `<li>${t.completed ? "[x]" : "[ ]"} ${t.label}${
-                     t.dueDate ? ` (Due: ${t.dueDate})` : ""
-                   }</li>`
-               )
-               .join("")}
+          .map(
+            (t) =>
+              `<li>${t.completed ? "[x]" : "[ ]"} ${t.label}${t.dueDate ? ` (Due: ${t.dueDate})` : ""
+              }</li>`
+          )
+          .join("")}
            </ul>`
         : "";
 
@@ -4787,8 +4871,8 @@ function ExportPdfModal({ trips, defaultSelectedId, onClose, triggerToast }) {
         ? `<h2 style="font-size:14px;text-transform:uppercase;color:#1B4D3E;margin-top:20px;">Packing Checklist</h2>
            <ul style="font-size:12px;padding-left:18px;">
              ${(trip.packingChecklist || [])
-               .map((p) => `<li>${p.packed ? "[x]" : "[ ]"} ${p.item} (${p.category})</li>`)
-               .join("")}
+          .map((p) => `<li>${p.packed ? "[x]" : "[ ]"} ${p.item} (${p.category})</li>`)
+          .join("")}
            </ul>`
         : "";
 
@@ -4839,11 +4923,10 @@ function ExportPdfModal({ trips, defaultSelectedId, onClose, triggerToast }) {
                 key={trip.id}
                 type="button"
                 onClick={() => toggleTripSelection(trip.id)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                  isChecked
+                className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${isChecked
                     ? "bg-[#F4F8F6] border-[#1B4D3E]"
                     : "bg-white border-[#E5E5E5] hover:border-[#1B4D3E]/50"
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {isChecked ? (
@@ -4982,7 +5065,7 @@ function NewTripModal({ onClose, onCreate }) {
           <button onClick={onClose} className="p-1.5 rounded-full hover:bg-[#F4F4F5]">
             <X className="w-5 h-5" />
           </button>
-        
+
 
         </div>
 
