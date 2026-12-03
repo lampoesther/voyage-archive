@@ -1346,23 +1346,23 @@ export default function App() {
               setActiveTab("dashboard");
               setDetailSubView(null);
             }}
-            className="flex items-center gap-3 cursor-pointer group"
+            className="flex items-center gap-3 cursor-pointer group shrink-0"
           >
-            <div className="w-8 h-8 rounded-none bg-[#1B4D3E] text-white flex items-center justify-center group-hover:bg-[#D94E34] transition-colors">
+            <div className="w-8 h-8 rounded-none bg-[#1B4D3E] text-white flex items-center justify-center group-hover:bg-[#D94E34] transition-colors" shrink-0>
               <Compass className="w-4 h-4 stroke-[1.75]" />
             </div>
             <div>
-              <span className="font-semibold text-base tracking-tight text-[#1B4D3E] block leading-none">
+              <span className="font-semibold text-base tracking-tight text-[#1B4D3E] block leading-none whitespace-nowrap">
                 VOYAGE // ARCHIVE
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#737373] font-medium mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-[0.2em] text-[#737373] font-medium mt-0.5 block whitespace-nowrap">
                 Curated Travel Index
               </span>
             </div>
           </div>
 
           {/* Desktop Navigation Tabs */}
-          <nav className="hidden md:flex items-center gap-1 bg-[#F4F4F5] p-1 rounded-lg border border-[#E5E5E5]">
+          <nav className="hidden md:flex min-w-0 overflow-x-auto items-center gap-1 bg-[#F4F4F5] p-1 rounded-lg border border-[#E5E5E5]">
             {[
               { id: "dashboard", label: "Overview", icon: MapPin },
               { id: "itinerary", label: "Schedule & Route", icon: Navigation },
