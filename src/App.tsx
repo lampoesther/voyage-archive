@@ -2454,9 +2454,12 @@ export default function App() {
                                             alt={block.title}
                                             className="w-full h-full object-cover grayscale-[10%]"
                                             onError={(e) => {
-                                              e.target.src =
+                                              console.warn("Photo failed to load:", String(block.photo).slice(0, 100));
+                                              e.currentTarget.onerror = null;
+                                              e.currentTarget.src =
                                                 "https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=600&q=80";
                                             }}
+                                            
                                           />
                                           <button
                                             type="button"
