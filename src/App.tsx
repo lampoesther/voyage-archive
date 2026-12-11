@@ -1583,6 +1583,8 @@ export default function App() {
                   setActiveTab("itinerary");
                 }}
                 triggerToast={triggerToast}
+                canEdit={canEdit}
+
               />
             ) : (
               <div className="space-y-8">
@@ -4028,8 +4030,10 @@ function BookingDetailSubView({
   onBack,
   onUpdateTrip,
   onOpenFullItinerary,
-  triggerToast
+  triggerToast,
+  canEdit
 }) {
+
   const [newHotelName, setNewHotelName] = useState("");
   const [newHotelCity, setNewHotelCity] = useState("");
   const [newHotelDates, setNewHotelDates] = useState("");
