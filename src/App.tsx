@@ -5904,14 +5904,33 @@ function AddWorldLocationModal({ onClose, onAdd }) {
 // HELPER: PHOTO UPLOAD OR URL FIELD (SUPPORTS BOTH FILE PICKER & IMAGE LINK)
 // =============================================================================
 function PhotoInputField({ label, value, onChange }) {
-  const handleFileUpload = (e) => {
+  coconst handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+  
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onChange(reader.result);
-      }
+      if (typeof reader.result !== "string") return;
+  
+      const img = new Image();
+      img.onload = () => {
+        const maxSize = 800;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+  
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+  
+        // PNG 的透明背景轉成 JPEG 會變黑,先填白色
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  
+        onChange(canvas.toDataURL("image/jpeg", 0.7));
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
